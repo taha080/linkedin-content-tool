@@ -167,6 +167,8 @@ input:focus, select:focus {
 .day-cell .day-kind { font-size: 0.78rem; color: var(--muted); line-height: 1.3; }
 .day-cell.has-post { background: var(--blue-soft); border-color: var(--blue); cursor: pointer; }
 .day-cell.has-post:hover { border-color: var(--blue-dark); }
+.day-cell.has-post:focus { outline: 2px solid var(--blue); outline-offset: 2px; }
+.day-cell.has-post:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .day-cell.selected { outline: 2px solid var(--blue); outline-offset: 1px; }
 .day-cell.today { border-color: var(--blue); }
 
