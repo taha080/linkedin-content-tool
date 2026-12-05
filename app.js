@@ -267,6 +267,7 @@ var GENERATORS = {
 
 /* Build one post of a given type. `seed` varies the wording. */
 function generatePost(typeId, input, seed) {
+  if (!GENERATORS[typeId]) typeId = 'story';
   var gen = GENERATORS[typeId];
   var type = POST_TYPES.filter(function (t) { return t.id === typeId; })[0];
   return {
@@ -322,11 +323,25 @@ function geminiPrompt(input) {
     (input.postsPerWeek >= 5 ? 'Post 4 "Mistake & Fix". Post 5 "Behind the Scenes".' : '');
 }
 
+/* Map an AI-returned post-type label back to a built-in type id.
+   Falls back to 'story' so an unknown label can never break regenerate. */
+function typeIdFromLabel(label) {
+  var s = String(label || '').toLowerCase();
+  for (var i = 0; i < POST_TYPES.length; i++) {
+    if (s === POST_TYPES[i].id || s === POST_TYPES[i].label.toLowerCase()) return POST_TYPES[i].id;
+  }
+  if (/contrarian|unpopular|myth/.test(s)) return 'contrarian';
+  if (/how|list|steps|guide|framework/.test(s)) return 'howto';
+  if (/mistake|fix|wrong|fail/.test(s)) return 'mistake';
+  if (/behind|scenes|bts|process/.test(s)) return 'bts';
+  return 'story';
+}
+
 function generateWithGemini(input, key) {
-  var url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(key);
+  var url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent';
   return fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
       contents: [{ parts: [{ text: geminiPrompt(input) }] }]
     })
@@ -344,10 +359,11 @@ function generateWithGemini(input, key) {
       var parsed = JSON.parse(clean);
       if (!Array.isArray(parsed) || !parsed.length) throw new Error('Unexpected Gemini response');
       var days = input.days && input.days.length ? input.days : ['Mon', 'Wed', 'Fri'];
-      return parsed.slice(0, input.postsPerWeek).map(function (p, i) {
+      var maxPosts = Math.min(input.postsPerWeek || 3, days.length);
+      return parsed.slice(0, maxPosts).map(function (p, i) {
         return {
-          day: days[i] || DAYS[i],
-          type: (p.type || 'Post').toLowerCase().replace(/[^a-z]/g, '').slice(0, 12) || 'post',
+          day: days[i % days.length],
+          type: typeIdFromLabel(p.type),
           label: p.type || 'AI Draft',
           body: String(p.body || '').trim()
         };
@@ -407,7 +423,17 @@ if (typeof document !== 'undefined') {
         cell.classList.add('has-post');
         kind.textContent = state.posts[byDay[day]].label;
         cell.title = 'Click to view the ' + day + ' post';
+        cell.tabIndex = 0;
+        cell.setAttribute('role', 'button');
+        cell.setAttribute('aria-label', 'View the ' + day + ' post: ' + state.posts[byDay[day]].label);
+        if (byDay[day] === state.selected) cell.setAttribute('aria-pressed', 'true');
         cell.addEventListener('click', function () { selectPost(byDay[day]); });
+        cell.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+            e.preventDefault();
+            selectPost(byDay[day]);
+          }
+        });
         if (byDay[day] === state.selected) cell.classList.add('selected');
       } else {
         kind.textContent = 'Rest day';
